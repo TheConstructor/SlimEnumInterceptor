@@ -7,6 +7,8 @@
         <RootNamespace>SlimEnumInterceptor.Tests</RootNamespace>
         <TargetFramework>net10.0</TargetFramework>
         <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+        <InterceptorsNamespaces>$(InterceptorsNamespaces);SlimEnumInterceptor.Interceptors</InterceptorsNamespaces>
+        <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     </PropertyGroup>
 
     <ItemGroup>
@@ -18,7 +20,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\SlimEnumInterceptor\SlimEnumInterceptor.csproj"/>
+        <ProjectReference Include="..\SlimEnumInterceptor\SlimEnumInterceptor.csproj"
+                          PrivateAssets="all"
+                          ReferenceOutputAssembly="false"
+                          OutputItemType="Analyzer"/>
     </ItemGroup>
 
 </Project>

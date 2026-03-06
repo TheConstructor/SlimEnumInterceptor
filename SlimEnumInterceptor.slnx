@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SlimEnumInterceptor.Tests/SlimEnumInterceptor.Tests.csproj" />
+  <Project Path="SlimEnumInterceptor/SlimEnumInterceptor.csproj" />
+</Solution>

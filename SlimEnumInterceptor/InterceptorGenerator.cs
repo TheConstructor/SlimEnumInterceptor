@@ -1,5 +1,6 @@
 ﻿using System;
-using System.Diagnostics;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -11,142 +12,62 @@ using SlimEnumInterceptor.Helper;
 namespace SlimEnumInterceptor;
 
 [Generator]
-public class InterceptorGenerator : IIncrementalGenerator
+public sealed partial class InterceptorGenerator : IIncrementalGenerator
 {
+    private static readonly EqualityComparer<INamedTypeSymbol> NamedSymbolEqualityComparer =
+        EqualityComparer<INamedTypeSymbol>.Create(SymbolEqualityComparer.Default.Equals,
+            SymbolEqualityComparer.Default.GetHashCode);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // if (!Debugger.IsAttached)
+        // if (!System.Diagnostics.Debugger.IsAttached)
         // {
-        //     Debugger.Launch();
+        //     System.Diagnostics.Debugger.Launch();
         // }
-        var isDefinedInvocations = context.SyntaxProvider
-            .CreateSyntaxProvider(
-                static (syntaxNode, ct) => syntaxNode is InvocationExpressionSyntax
-                {
-                    Expression: MemberAccessExpressionSyntax
-                    {
-                        Name.Identifier.ValueText: nameof(Enum.IsDefined),
-                    },
-                    ArgumentList.Arguments.Count: 1
-                },
-                static (syntaxContext, ct) =>
-                {
-                    if (syntaxContext.Node is InvocationExpressionSyntax invocation
-                        && syntaxContext.SemanticModel.GetOperation(syntaxContext.Node, ct) is IInvocationOperation
-                        {
-                            TargetMethod:
-                            {
-                                Name : nameof(Enum.IsDefined),
-                                ContainingType:
-                                {
-                                    Name: nameof(Enum),
-                                    ContainingNamespace:
-                                    {
-                                        Name: "System",
-                                        ContainingNamespace.IsGlobalNamespace: true,
-                                    }
-                                },
-                                TypeArguments: [INamedTypeSymbol {TypeKind: TypeKind.Enum} targetEnum]
-                            },
-                        }
-                        && syntaxContext.SemanticModel.GetInterceptableLocation(invocation, ct) is { } location)
-                    {
-                        return new InterceptorTarget(location, targetEnum);
-                    }
+        Intercept_IsDefined(context);
+        Intercept_GetValues(context);
+        Intercept_GetValuesAsUnderlyingType(context);
+        Intercept_GetNames(context);
+    }
 
-                    return null;
-                }
-            )
-            .WhereIsNotNull()
-            .Collect();
+    private static IEnumerable<IGrouping<INamedTypeSymbol, InterceptableLocation>> GroupTargetsByEnumType(
+        ImmutableArray<InterceptorTarget> interceptorTargets)
+    {
+        return interceptorTargets.GroupBy(it => it.EnumType, it => it.InterceptableLocation,
+            NamedSymbolEqualityComparer);
+    }
 
-        context.RegisterSourceOutput(
-            isDefinedInvocations,
-            (sourceProductionContext, interceptorTargets) =>
-            {
-                var sb = new StringBuilder();
-                sb.Append( // lang=cs
-                    $$"""
-                      #nullable enable
-                      namespace System.Runtime.CompilerServices
-                      {
-                          [global::System.Diagnostics.Conditional("DEBUG")]
-                          [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
-                          sealed file class InterceptsLocationAttribute : global::System.Attribute
-                          {
-                              public InterceptsLocationAttribute(int version, string data)
-                              {
-                                  _ = version;
-                                  _ = data;
-                              }
-                          }
-                      }
+    private static string GetFullyQualifiedName(INamedTypeSymbol namedType,
+        NullableFlowState topLevelNullability = NullableFlowState.NotNull)
+    {
+        return namedType.ToDisplayString(topLevelNullability, SymbolDisplayFormat.FullyQualifiedFormat);
+    }
 
-                      namespace SlimEnumInterceptor.Interceptors
-                      {
-                          static file class EnumInterceptors
-                          {
-                      """);
-                foreach (var groupedTargets in interceptorTargets.GroupBy(it => it.EnumType,
-                             it => it.InterceptableLocation, SymbolEqualityComparer.Default))
-                {
-                    foreach (var location in groupedTargets)
-                    {
-                        sb.Append( // lang=cs
-                            $"""
-
-                                     {location.GetInterceptsLocationAttributeSyntax()} // {location.GetDisplayLocation()}
-                             """);
-                    }
-
-                    var enumType = (INamedTypeSymbol) groupedTargets.Key!;
-                    var enumTypeName = enumType.ToDisplayString(
-                        NullableFlowState.NotNull,
-                        SymbolDisplayFormat.FullyQualifiedFormat);
-                    sb.Append( // lang=cs
-                        $"""
-
-                                 [global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-                                 public static bool IsDefined({enumTypeName} value)
-                         """);
-                    using var members = enumType.GetMembers()
-                        .OfType<IFieldSymbol>()
-                        .Where(fs => fs.HasConstantValue)
-                        .GetEnumerator();
-                    if (members.MoveNext())
-                    {
-                        sb.Append($"""
-
-                                               => value is {enumTypeName}.{members.Current.Name}
-                                   """);
-                        while (members.MoveNext())
-                        {
-                            sb.Append($"""
-
-                                                   or {enumTypeName}.{members.Current.Name}
-                                       """);
-                        }
-
-                        sb.Append(';');
-                    }
-                    else
-                    {
-                        sb.Append($"""
-
-                                               => false; 
-                                   """);
-                    }
-                }
-
-                sb.Append( // lang=cs
-                    """
-
-                        }
-                    }
-                    """);
-
-                sourceProductionContext.AddSource("SlimEnumInterceptor.IsDefined.g.cs", sb.ToString());
-            });
+    private static IEnumerable<IFieldSymbol> GetEnumValues(INamedTypeSymbol enumType)
+    {
+        var enumeration = enumType.GetMembers()
+            .OfType<IFieldSymbol>()
+            .Where(fs => fs.HasConstantValue)
+            .Index();
+        var orderedEnumeration = enumType.EnumUnderlyingType switch
+        {
+            // https://learn.microsoft.com/en-us/dotnet/api/system.enum.getvalues?view=net-10.0#system-enum-getvalues(system-type) remarks, that the values are returned ordered by the binary representation of the value (i.e. unsigned-representation for integers)
+            {Name: nameof(SByte)} => enumeration.OrderBy(t => (byte) (sbyte) t.Item.ConstantValue!),
+            {Name: nameof(Byte)} => enumeration.OrderBy(t => (byte) t.Item.ConstantValue!),
+            {Name: nameof(Int16)} => enumeration.OrderBy(t => (ushort) (short) t.Item.ConstantValue!),
+            {Name: nameof(UInt16)} => enumeration.OrderBy(t => (ushort) t.Item.ConstantValue!),
+            {Name: nameof(Int32)} => enumeration.OrderBy(t => (uint) (int) t.Item.ConstantValue!),
+            {Name: nameof(UInt32)} => enumeration.OrderBy(t => (uint) t.Item.ConstantValue!),
+            {Name: nameof(Int64)} => enumeration.OrderBy(t => (ulong) (long) t.Item.ConstantValue!),
+            {Name: nameof(UInt64)} => enumeration.OrderBy(t => (ulong) t.Item.ConstantValue!),
+            // No other types supported in .NET 10, but...
+            _ => enumeration.OrderBy(t => t.Item.ConstantValue),
+        };
+        return orderedEnumeration
+            // https://learn.microsoft.com/en-us/dotnet/api/system.enum.getnames?view=net-10.0#system-enum-getnames(system-type) remarks, that "If there are enumerated constants with same value, the order of their corresponding names is unspecified."
+            // We go for definition-order, as that is reproducible; it may be impossible to match the runtime behavior anyway
+            .ThenBy(t => t.Index)
+            .Select(t => t.Item);
     }
 
     private record InterceptorTarget(InterceptableLocation InterceptableLocation, INamedTypeSymbol EnumType);

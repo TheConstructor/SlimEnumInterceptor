@@ -2,12 +2,8 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Operations;
-using SlimEnumInterceptor.Helper;
 
 namespace SlimEnumInterceptor;
 
@@ -28,6 +24,7 @@ public sealed partial class InterceptorGenerator : IIncrementalGenerator
         Intercept_GetValues(context);
         Intercept_GetValuesAsUnderlyingType(context);
         Intercept_GetNames(context);
+        Intercept_GetName(context);
     }
 
     private static IEnumerable<IGrouping<INamedTypeSymbol, InterceptableLocation>> GroupTargetsByEnumType(
@@ -68,6 +65,26 @@ public sealed partial class InterceptorGenerator : IIncrementalGenerator
             // We go for definition-order, as that is reproducible; it may be impossible to match the runtime behavior anyway
             .ThenBy(t => t.Index)
             .Select(t => t.Item);
+    }
+
+    private static IEnumerable<IFieldSymbol> GetUniqueEnumValues(INamedTypeSymbol enumType)
+    {
+        var enumValues = GetEnumValues(enumType);
+        return enumType.EnumUnderlyingType switch
+        {
+            // https://learn.microsoft.com/en-us/dotnet/api/system.enum.getname?view=net-10.0#system-enum-getname(system-type-system-object) remarks, that it does not guarantee which name is returned fpr same underlying values.
+            // We will always return the first defined
+            {Name: nameof(SByte)} => enumValues.DistinctBy(fs => (sbyte) fs.ConstantValue!),
+            {Name: nameof(Byte)} => enumValues.DistinctBy(fs => (byte) fs.ConstantValue!),
+            {Name: nameof(Int16)} => enumValues.DistinctBy(fs => (short) fs.ConstantValue!),
+            {Name: nameof(UInt16)} => enumValues.DistinctBy(fs => (ushort) fs.ConstantValue!),
+            {Name: nameof(Int32)} => enumValues.DistinctBy(fs => (int) fs.ConstantValue!),
+            {Name: nameof(UInt32)} => enumValues.DistinctBy(fs => (uint) fs.ConstantValue!),
+            {Name: nameof(Int64)} => enumValues.DistinctBy(fs => (long) fs.ConstantValue!),
+            {Name: nameof(UInt64)} => enumValues.DistinctBy(fs => (ulong) fs.ConstantValue!),
+            // No other types supported in .NET 10, but...
+            _ => enumValues.DistinctBy(fs => fs.ConstantValue),
+        };
     }
 
     private record InterceptorTarget(InterceptableLocation InterceptableLocation, INamedTypeSymbol EnumType);

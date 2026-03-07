@@ -18,6 +18,16 @@ public class EnumWithAliasTests
         Assert.Equal(Enum.IsDefined(typeof(EnumWithAlias), value), Enum.IsDefined(value));
     }
 
+    [Theory]
+    [InlineData(EnumWithAlias.Unknown)]
+    [InlineData(EnumWithAlias.Off)]
+    [InlineData(EnumWithAlias.On)]
+    [InlineData((EnumWithAlias) (-2))]
+    public void GetName(EnumWithAlias value)
+    {
+        Assert.Equal(Enum.GetName(typeof(EnumWithAlias), value), Enum.GetName(value));
+    }
+
     [Fact]
     public void EnumWithAlias_GetValues()
     {

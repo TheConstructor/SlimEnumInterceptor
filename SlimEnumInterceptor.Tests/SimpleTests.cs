@@ -18,6 +18,16 @@ public class SimpleTests
         Assert.Equal(Enum.IsDefined(typeof(SimpleEnum), value), Enum.IsDefined(value));
     }
 
+    [Theory]
+    [InlineData(SimpleEnum.One)]
+    [InlineData(SimpleEnum.Two)]
+    [InlineData(SimpleEnum.Three)]
+    [InlineData((SimpleEnum)(-1))]
+    public void GetName(SimpleEnum value)
+    {
+        Assert.Equal(Enum.GetName(typeof(SimpleEnum), value), Enum.GetName(value));
+    }
+
     [Fact]
     public void SimpleEnum_GetValues()
     {

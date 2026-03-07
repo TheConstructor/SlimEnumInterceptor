@@ -59,27 +59,27 @@ public sealed partial class InterceptorGenerator
             {
                 var sb = new StringBuilder();
                 sb.Append( // lang=cs
-                    $$"""
-                      #nullable enable
-                      namespace System.Runtime.CompilerServices
-                      {
-                          [global::System.Diagnostics.Conditional("DEBUG")]
-                          [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
-                          sealed file class InterceptsLocationAttribute : global::System.Attribute
-                          {
-                              public InterceptsLocationAttribute(int version, string data)
-                              {
-                                  _ = version;
-                                  _ = data;
-                              }
-                          }
-                      }
+                    """
+                    #nullable enable
+                    namespace System.Runtime.CompilerServices
+                    {
+                        [global::System.Diagnostics.Conditional("DEBUG")]
+                        [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]
+                        sealed file class InterceptsLocationAttribute : global::System.Attribute
+                        {
+                            public InterceptsLocationAttribute(int version, string data)
+                            {
+                                _ = version;
+                                _ = data;
+                            }
+                        }
+                    }
 
-                      namespace SlimEnumInterceptor.Interceptors
-                      {
-                          static file class EnumInterceptors
-                          {
-                      """);
+                    namespace SlimEnumInterceptor.Interceptors
+                    {
+                        static file class EnumInterceptors
+                        {
+                    """);
                 foreach (var groupedTargets in GroupTargetsByEnumType(interceptorTargets))
                 {
                     foreach (var location in groupedTargets)
@@ -119,10 +119,10 @@ public sealed partial class InterceptorGenerator
                     }
                     else
                     {
-                        sb.Append($"""
+                        sb.Append("""
 
-                                               => false; 
-                                   """);
+                                              => false; 
+                                  """);
                     }
                 }
 
